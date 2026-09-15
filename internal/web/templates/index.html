@@ -71,6 +71,8 @@
           {{end}}
         </div>
 
+        {{with .AnchorNote}}<p class="anchor-note">{{.}}</p>{{end}}
+
         {{if .LatestDoc}}
         <p class="latest">Latest:
           <a href="{{docURL .LatestID}}" target="_blank" rel="noopener"><strong>{{.LatestDoc}}</strong></a>{{if not .LatestDate.IsZero}} · {{date .LatestDate}}{{end}}</p>

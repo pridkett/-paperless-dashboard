@@ -33,7 +33,8 @@ name = "Eversource Bill"         # display name (required)
 correspondent = "Eversource"     # Paperless correspondent name
 document_type = "Bill"           # Paperless document type name
 tags = ["utility"]               # document must carry all of these tags
-frequency = "monthly"            # monthly (default), quarterly, or yearly
+frequency = "monthly"            # weekly, biweekly, monthly (default),
+                                 # quarterly, or yearly
 lookback = 12                    # number of past periods to check
 grace_days = 15                  # days into the current period before it's "missing"
 custom_fields = ["amount"]       # custom field values shown from the newest document
@@ -44,7 +45,35 @@ document_type = "Tax"
 frequency = "yearly"
 expected_month = 7               # normally filed in July; current year stays
 grace_days = 14                  # "pending" until July + 14 days has passed
+
+[[check]]
+name = "Paycheck"
+correspondent = "Acme Corp"
+frequency = "biweekly"
+week_start = "friday"            # the weekday a period begins on
+anchor_date = "2026-01-09"       # optional; pins which 14-day cycle is "on"
 ```
+
+### Weekly and biweekly cycles
+
+Weekly periods follow the calendar: pick the weekday they start on with
+`week_start` (default Monday) and the grid follows.
+
+Biweekly is the harder case. A 14-day cycle has two possible alignments and
+nothing in the calendar chooses between them, so the cycle needs an anchor.
+There are two ways to get one:
+
+- **Pin it.** Set `anchor_date` to any date falling inside a period you know
+  is on-cycle. Best for things like paychecks, where a missed one should show
+  up as missing rather than quietly re-aligning the grid.
+- **Infer it.** Leave `anchor_date` out and the alignment is derived from the
+  documents already filed: each document's week sits on one of the two
+  alignments, and whichever holds more of them wins, with the newest document
+  breaking a tie. One skipped or late filing therefore cannot shift the grid,
+  and a genuinely changed schedule eventually takes over.
+
+Either way, the card says where its cycle came from, so an unexpected grid is
+explainable at a glance.
 
 Every period in the lookback window is classified as:
 

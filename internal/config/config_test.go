@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -107,5 +108,73 @@ func TestMissingURLFails(t *testing.T) {
 token = "t"`)
 	if _, err := Load(Flags{ConfigPath: path}); err == nil {
 		t.Error("expected an error when no URL is configured")
+	}
+}
+
+func TestWeeklyDefaults(t *testing.T) {
+	path := writeConfig(t, baseConfig+`
+[[check]]
+name = "Trash"
+frequency = "weekly"
+
+[[check]]
+name = "Paycheck"
+frequency = "biweekly"
+week_start = "FRI"
+anchor_date = "2026-01-09"
+`)
+	cfg, err := Load(Flags{ConfigPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := cfg.Checks[0].Lookback; got != 12 {
+		t.Errorf("weekly lookback = %d, want 12", got)
+	}
+	if got := cfg.Checks[0].WeekStartDay(); got != time.Monday {
+		t.Errorf("unset week_start = %s, want Monday", got)
+	}
+	if got := cfg.Checks[1].Lookback; got != 8 {
+		t.Errorf("biweekly lookback = %d, want 8", got)
+	}
+	if got := cfg.Checks[1].WeekStartDay(); got != time.Friday {
+		t.Errorf("week_start %q = %s, want Friday", cfg.Checks[1].WeekStart, got)
+	}
+	anchor, ok := cfg.Checks[1].Anchor()
+	if !ok || !anchor.Equal(time.Date(2026, time.January, 9, 0, 0, 0, 0, time.Local)) {
+		t.Errorf("anchor = %v (ok=%v), want Jan 9 2026", anchor, ok)
+	}
+}
+
+func TestNoAnchorIsNotAnError(t *testing.T) {
+	path := writeConfig(t, baseConfig+`
+[[check]]
+name = "Paycheck"
+frequency = "biweekly"
+`)
+	cfg, err := Load(Flags{ConfigPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Checks[0].Anchor(); ok {
+		t.Error("an unset anchor_date should report no anchor")
+	}
+}
+
+func TestInvalidWeeklySettings(t *testing.T) {
+	cases := map[string]string{
+		"week_start":  `week_start = "caturday"`,
+		"anchor_date": `anchor_date = "June 8"`,
+	}
+	for field, line := range cases {
+		path := writeConfig(t, baseConfig+`
+[[check]]
+name = "Paycheck"
+frequency = "biweekly"
+`+line+"\n")
+		_, err := Load(Flags{ConfigPath: path})
+		if err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("bad %s: err = %v, want a complaint about %s", field, err, field)
+		}
 	}
 }

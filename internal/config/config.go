@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -48,11 +50,47 @@ type Check struct {
 	Correspondent string   `toml:"correspondent"`
 	DocumentType  string   `toml:"document_type"`
 	Tags          []string `toml:"tags"`
-	Frequency     string   `toml:"frequency"`      // monthly, quarterly, yearly
+	Frequency     string   `toml:"frequency"`      // weekly, biweekly, monthly, quarterly, yearly
 	Lookback      int      `toml:"lookback"`       // number of past periods to inspect
 	GraceDays     int      `toml:"grace_days"`     // days into a new period before it counts as missing
 	ExpectedMonth int      `toml:"expected_month"` // yearly only: month (1-12) the document is normally filed
+	WeekStart     string   `toml:"week_start"`     // weekly/biweekly: weekday a period starts on (default Monday)
+	AnchorDate    string   `toml:"anchor_date"`    // biweekly: a date known to fall in an on-cycle period
 	CustomFields  []string `toml:"custom_fields"`  // custom field names to display, e.g. "amount"
+}
+
+// AnchorLayout is the date format accepted for a check's anchor_date.
+const AnchorLayout = "2006-01-02"
+
+// WeekStartDay is the weekday that weekly and biweekly periods begin on.
+// Values are validated at load time, so an unparsable string here means
+// Monday, the default.
+func (c Check) WeekStartDay() time.Weekday {
+	if d, ok := parseWeekday(c.WeekStart); ok {
+		return d
+	}
+	return time.Monday
+}
+
+// Anchor returns the configured anchor date, if any. A biweekly check with
+// no anchor has its cycle inferred from the documents themselves.
+func (c Check) Anchor() (time.Time, bool) {
+	t, err := time.ParseInLocation(AnchorLayout, c.AnchorDate, time.Local)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+// parseWeekday accepts full or three-letter weekday names, any case.
+func parseWeekday(s string) (time.Weekday, bool) {
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		name := d.String()
+		if strings.EqualFold(s, name) || strings.EqualFold(s, name[:3]) {
+			return d, true
+		}
+	}
+	return 0, false
 }
 
 // fileConfig mirrors the TOML file layout.
@@ -209,14 +247,18 @@ func validate(cfg *Config) error {
 			return fmt.Errorf("check #%d has no name", i+1)
 		}
 		switch c.Frequency {
-		case "monthly", "quarterly", "yearly":
+		case "weekly", "biweekly", "monthly", "quarterly", "yearly":
 		case "":
 			c.Frequency = "monthly"
 		default:
-			return fmt.Errorf("check %q: unknown frequency %q (want monthly, quarterly, or yearly)", c.Name, c.Frequency)
+			return fmt.Errorf("check %q: unknown frequency %q (want weekly, biweekly, monthly, quarterly, or yearly)", c.Name, c.Frequency)
 		}
 		if c.Lookback <= 0 {
 			switch c.Frequency {
+			case "weekly":
+				c.Lookback = 12
+			case "biweekly":
+				c.Lookback = 8
 			case "monthly":
 				c.Lookback = 12
 			case "quarterly":
@@ -227,6 +269,16 @@ func validate(cfg *Config) error {
 		}
 		if c.ExpectedMonth < 0 || c.ExpectedMonth > 12 {
 			return fmt.Errorf("check %q: expected_month must be 1-12", c.Name)
+		}
+		if c.WeekStart != "" {
+			if _, ok := parseWeekday(c.WeekStart); !ok {
+				return fmt.Errorf("check %q: unknown week_start %q (want a weekday name such as \"monday\")", c.Name, c.WeekStart)
+			}
+		}
+		if c.AnchorDate != "" {
+			if _, err := time.ParseInLocation(AnchorLayout, c.AnchorDate, time.Local); err != nil {
+				return fmt.Errorf("check %q: anchor_date %q is not a YYYY-MM-DD date", c.Name, c.AnchorDate)
+			}
 		}
 	}
 	return nil

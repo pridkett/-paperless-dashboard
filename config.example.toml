@@ -29,14 +29,24 @@ refresh_minutes = 15        # how often to re-query Paperless in the background
 #   correspondent  Paperless correspondent name (case-insensitive)
 #   document_type  Paperless document type name
 #   tags           list of tag names the document must have (all of them)
-#   frequency      "monthly" (default), "quarterly", or "yearly"
-#   lookback       how many periods to check (default: 12 monthly, 4 quarterly, 3 yearly)
+#   frequency      "weekly", "biweekly", "monthly" (default), "quarterly", or "yearly"
+#   lookback       how many periods to check (default: 12 weekly, 8 biweekly,
+#                  12 monthly, 4 quarterly, 3 yearly)
 #   grace_days     days into the current period before it counts as missing
 #                  (default: the full period, i.e. a period is only "missing"
 #                  once it has fully passed)
 #   expected_month yearly only: month (1-12) the document normally arrives;
 #                  the current year stays "pending" until that month (plus
 #                  grace_days) has passed
+#   week_start     weekly/biweekly: the weekday a period begins on
+#                  (default "monday")
+#   anchor_date    biweekly only: any date (YYYY-MM-DD) falling inside a period
+#                  that is on-cycle. A 14-day cycle has two possible alignments
+#                  and the calendar picks neither, so one must be chosen. Leave
+#                  it out and the alignment is inferred from the documents
+#                  themselves — whichever of the two alignments holds more of
+#                  them wins, so a single skipped or late filing will not shift
+#                  the grid. Set it when you want the cycle pinned regardless.
 #   custom_fields  custom field names to show from the newest document
 
 [[check]]
@@ -63,3 +73,21 @@ frequency = "yearly"
 lookback = 3
 expected_month = 7
 grace_days = 14
+
+[[check]]
+name = "Paycheck"
+correspondent = "Acme Corp"
+document_type = "Paystub"
+frequency = "biweekly"
+lookback = 8
+# Pinned, because a missed paycheck should show as missing rather than
+# quietly re-aligning the cycle. Drop this line to infer it instead.
+anchor_date = "2026-01-09"
+week_start = "friday"
+custom_fields = ["amount"]
+
+[[check]]
+name = "Trash Pickup Invoice"
+correspondent = "City Sanitation"
+frequency = "weekly"
+lookback = 12
