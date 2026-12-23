@@ -34,6 +34,12 @@ const (
 	EnvURL    = "PAPERLESS_URL"
 	EnvToken  = "PAPERLESS_TOKEN"
 	EnvListen = "PAPERLESS_DASHBOARD_LISTEN"
+
+	EnvPublicURL    = "PAPERLESS_DASHBOARD_PUBLIC_URL"
+	EnvIssuer       = "OIDC_ISSUER"
+	EnvClientID     = "OIDC_CLIENT_ID"
+	EnvClientSecret = "OIDC_CLIENT_SECRET"
+	EnvGroup        = "OIDC_GROUP"
 )
 
 // Check is one document-freshness rule from the config file.
@@ -59,6 +65,13 @@ type fileConfig struct {
 		Listen         string `toml:"listen"`
 		RefreshMinutes int    `toml:"refresh_minutes"`
 	} `toml:"server"`
+	Auth struct {
+		PublicURL    string `toml:"public_url"`
+		Issuer       string `toml:"issuer"`
+		ClientID     string `toml:"client_id"`
+		ClientSecret string `toml:"client_secret"`
+		Group        string `toml:"group"`
+	} `toml:"auth"`
 	Checks []Check `toml:"check"`
 }
 
@@ -73,6 +86,7 @@ type Config struct {
 	URL            Setting
 	Token          Setting
 	Listen         Setting
+	Auth           Auth
 	RefreshMinutes int
 	Checks         []Check
 	Warnings       []string
@@ -84,6 +98,12 @@ type Flags struct {
 	URL        string
 	Token      string
 	Listen     string
+
+	PublicURL        string
+	OIDCIssuer       string
+	OIDCClientID     string
+	OIDCClientSecret string
+	OIDCGroup        string
 }
 
 // Load resolves configuration from all sources in precedence order.
@@ -118,6 +138,13 @@ func Load(flags Flags) (*Config, error) {
 	cfg.URL = resolve(cfg, "paperless URL", flags.URL, EnvURL, fc.Paperless.URL, "")
 	cfg.Token = resolve(cfg, "paperless API token", flags.Token, EnvToken, fc.Paperless.Token, "")
 	cfg.Listen = resolve(cfg, "listen address", flags.Listen, EnvListen, fc.Server.Listen, DefaultListen)
+	cfg.Auth = Auth{
+		PublicURL:    resolve(cfg, "public URL", flags.PublicURL, EnvPublicURL, fc.Auth.PublicURL, ""),
+		Issuer:       resolve(cfg, "OIDC issuer", flags.OIDCIssuer, EnvIssuer, fc.Auth.Issuer, ""),
+		ClientID:     resolve(cfg, "OIDC client ID", flags.OIDCClientID, EnvClientID, fc.Auth.ClientID, ""),
+		ClientSecret: resolve(cfg, "OIDC client secret", flags.OIDCClientSecret, EnvClientSecret, fc.Auth.ClientSecret, ""),
+		Group:        resolve(cfg, "OIDC group", flags.OIDCGroup, EnvGroup, fc.Auth.Group, ""),
+	}
 
 	if err := validate(cfg); err != nil {
 		return nil, err
@@ -172,6 +199,9 @@ func validate(cfg *Config) error {
 	}
 	if cfg.Token.Value == "" {
 		return fmt.Errorf("no Paperless API token configured (set %s, --token, or paperless.token in the config file)", EnvToken)
+	}
+	if err := validateAuth(cfg.Auth); err != nil {
+		return err
 	}
 	for i := range cfg.Checks {
 		c := &cfg.Checks[i]

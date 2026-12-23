@@ -14,6 +14,15 @@ token = "your-api-token-here"
 listen = "127.0.0.1:8985"   # or PAPERLESS_DASHBOARD_LISTEN / --listen
 refresh_minutes = 15        # how often to re-query Paperless in the background
 
+# Optional sign-in through an OpenID Connect provider such as Pocket ID. Set
+# all five or none; without them anyone who can reach the dashboard can read it.
+# [auth]
+# public_url = "https://paperless-dashboard.example.com"  # must be HTTPS
+# issuer = "https://id.example.com"
+# client_id = ""
+# client_secret = ""          # or OIDC_CLIENT_SECRET
+# group = "admins"            # members of this group may sign in
+
 # ── Checks ──────────────────────────────────────────────────────────────
 # Each [[check]] watches one recurring document. Fields:
 #   name           display name on the dashboard (required)

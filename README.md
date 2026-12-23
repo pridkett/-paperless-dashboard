@@ -59,6 +59,28 @@ See `config.example.toml` for the full annotated reference.
 Create a token in Paperless-NGX under your user profile (Settings → API
 token), then put it in the config file or `PAPERLESS_TOKEN`.
 
+## Sign-in
+
+The dashboard is open to anyone who can reach it unless you configure sign-in
+with an OpenID Connect provider such as [Pocket ID](https://pocket-id.org):
+
+```toml
+[auth]
+public_url = "https://paperless-dashboard.example.com"
+issuer = "https://id.example.com"
+client_id = "..."
+client_secret = "..."            # or OIDC_CLIENT_SECRET
+group = "admins"                 # members of this group may sign in
+```
+
+Set all five or none. Register `<public_url>/auth/callback` as the callback URL
+with the provider, which must include group names in the ID token. The matching
+environment variables are `PAPERLESS_DASHBOARD_PUBLIC_URL`, `OIDC_ISSUER`,
+`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_GROUP`.
+
+The session cookie needs HTTPS, so run the dashboard behind a reverse proxy.
+Sessions last 12 hours and are kept in memory, so a restart signs everyone out.
+
 ## Development
 
 ```sh
