@@ -26,6 +26,7 @@ type Server struct {
 	cfg     *config.Config
 	tmpl    *template.Template
 	refresh time.Duration
+	gate    func(http.Handler) http.Handler // nil serves everyone
 
 	mu      sync.RWMutex
 	results []checks.Result
@@ -55,18 +56,27 @@ func New(engine *checks.Engine, cfg *config.Config) *Server {
 	}
 }
 
+// Protect puts gate in front of every route. Call it before Run.
+func (s *Server) Protect(gate func(http.Handler) http.Handler) { s.gate = gate }
+
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("POST /refresh", s.handleRefresh)
+	mux.Handle("GET /static/", http.FileServerFS(assets))
+	if s.gate != nil {
+		return s.gate(mux)
+	}
+	return mux
+}
+
 // Run performs the initial evaluation, starts the background refresher, and
 // serves HTTP until ctx is canceled.
 func (s *Server) Run(ctx context.Context) error {
 	s.update(ctx)
 	go s.refreshLoop(ctx)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.handleIndex)
-	mux.HandleFunc("POST /refresh", s.handleRefresh)
-	mux.Handle("GET /static/", http.FileServerFS(assets))
-
-	srv := &http.Server{Addr: s.cfg.Listen.Value, Handler: mux}
+	srv := &http.Server{Addr: s.cfg.Listen.Value, Handler: s.handler()}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

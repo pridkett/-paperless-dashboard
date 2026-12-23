@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/pridkett/paperless-dashboard/internal/auth"
 	"github.com/pridkett/paperless-dashboard/internal/checks"
 	"github.com/pridkett/paperless-dashboard/internal/config"
 	"github.com/pridkett/paperless-dashboard/internal/paperless"
@@ -44,6 +45,11 @@ func main() {
 	flag.StringVar(&flags.URL, "url", "", "Paperless-NGX base URL")
 	flag.StringVar(&flags.Token, "token", "", "Paperless-NGX API token")
 	flag.StringVar(&flags.Listen, "listen", "", "address to serve the dashboard on")
+	flag.StringVar(&flags.PublicURL, "public-url", "", "HTTPS address browsers use for the dashboard (sign-in only)")
+	flag.StringVar(&flags.OIDCIssuer, "oidc-issuer", "", "OpenID Connect issuer URL; enables sign-in")
+	flag.StringVar(&flags.OIDCClientID, "oidc-client-id", "", "OpenID Connect client ID")
+	flag.StringVar(&flags.OIDCClientSecret, "oidc-client-secret", "", "OpenID Connect client secret")
+	flag.StringVar(&flags.OIDCGroup, "oidc-group", "", "group whose members may sign in")
 	flag.Parse()
 
 	if err := run(flags); err != nil {
@@ -69,6 +75,12 @@ func run(flags config.Flags) error {
 	printSetting("Paperless URL", cfg.URL)
 	printSetting("Listen address", cfg.Listen)
 	printSetting("API token", config.Setting{Value: mask(cfg.Token.Value), Source: cfg.Token.Source})
+	if cfg.Auth.Enabled() {
+		printSetting("Sign-in", cfg.Auth.Issuer)
+		printSetting("Allowed group", cfg.Auth.Group)
+	} else {
+		fmt.Printf("  %-16s %soff%s\n", "Sign-in", yellow, reset)
+	}
 	fmt.Printf("  %-16s %s%d configured%s\n", "Checks", bold, len(cfg.Checks), reset)
 	fmt.Printf("  %-16s %severy %d minutes%s\n\n", "Refresh", dim, cfg.RefreshMinutes, reset)
 
@@ -80,9 +92,17 @@ func run(flags config.Flags) error {
 		return fmt.Errorf("cannot reach Paperless at %s: %w", cfg.URL.Value, err)
 	}
 	fmt.Printf("%s✓ connected to Paperless%s\n", green, reset)
-	fmt.Printf("%s✓ dashboard on http://%s%s\n", green, cfg.Listen.Value, reset)
 
 	srv := web.New(&checks.Engine{Client: client}, cfg)
+	if cfg.Auth.Enabled() {
+		gate, err := auth.New(ctx, cfg.Auth)
+		if err != nil {
+			return fmt.Errorf("cannot set up sign-in with %s: %w", cfg.Auth.Issuer.Value, err)
+		}
+		srv.Protect(gate.Require)
+		fmt.Printf("%s✓ sign-in required%s\n", green, reset)
+	}
+	fmt.Printf("%s✓ dashboard on http://%s%s\n", green, cfg.Listen.Value, reset)
 	return srv.Run(ctx)
 }
 
